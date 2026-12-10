@@ -2309,6 +2309,21 @@ class PlayerActivity :
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
 
+    // The playback notification only brings the player back to the front; it carries
+    // no file. Treating it as a new open used to rename the video "Unknown Video" and
+    // write the resume position to that wrong record. Keep the current playback.
+    val carriesMedia =
+      intent.data != null ||
+        intent.hasExtra("file_path") ||
+        intent.hasExtra("network_file_path") ||
+        intent.hasExtra("uri") ||
+        intent.hasExtra(Intent.EXTRA_STREAM) ||
+        intent.hasExtra(Intent.EXTRA_TEXT)
+    if (!carriesMedia) {
+      Log.d(TAG, "onNewIntent: no media in intent, keeping current playback")
+      return
+    }
+
     // Update the intent first so getFileName uses the new intent data
     setIntent(intent)
 

@@ -303,6 +303,10 @@ class MediaPlaybackService :
     val openAppIntent =
       Intent(this, PlayerActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        // Bring the running player to the front. The title is passed so the player
+        // can tell this apart from a real "open this file" intent.
+        putExtra("media_title", mediaTitle)
+        putExtra("opened_from_notification", true)
       }
     val pendingIntent =
       PendingIntent.getActivity(
