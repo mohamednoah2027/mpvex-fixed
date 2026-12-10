@@ -630,8 +630,11 @@ class PlayerActivity :
     // Stop media notification service when activity is destroyed
     endBackgroundPlayback()
 
-    // Don't cleanup MPV if we're doing manual background playback
-    if (!isFinishing || isManualBackgroundPlayback) return
+    // Keep the engine only when playback really continues without the activity:
+    // manual background playback, or a bound playback service while the activity is
+    // not finishing. Every other destroy used to return early and leak the engine
+    // and its threads.
+    if (isManualBackgroundPlayback || (serviceBound && !isFinishing)) return
 
     runCatching {
       MPVLib.removeObserver(playerObserver)
