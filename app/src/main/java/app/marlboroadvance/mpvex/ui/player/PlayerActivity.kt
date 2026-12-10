@@ -54,7 +54,10 @@ import com.github.k1rakishou.fsaf.FileManager
 import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.MPVNode
 import `is`.xyz.mpv.Utils
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -225,6 +228,12 @@ class PlayerActivity :
   private var noisyReceiverRegistered = false
   private var mpvInitialized = false // Track MPV initialization state
   private var savePlaybackStateJob: kotlinx.coroutines.Job? = null // Track ongoing save job
+
+  /**
+   * Scope for writes that must survive the activity, such as the playback state
+   * saved while the player is closing.
+   */
+  private val activitySaveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private var wasPlayingBeforePause = false // Track if video was playing before pause
 
   // ==================== Background Playback ====================
@@ -584,20 +593,9 @@ class PlayerActivity :
         mediaPlaybackService = null
       }
 
-      // Wait for any pending save operation to complete before destroying MPV
-      // This prevents the race condition where the save coroutine tries to access
-      // MPV properties after MPVLib.destroy() has been called
-      savePlaybackStateJob?.let { job ->
-        Log.d(TAG, "Waiting for save playback state job to complete...")
-        runCatching {
-          // Use runBlocking to ensure we wait for the job to finish
-          // This is safe here as onDestroy is already on the main thread
-          kotlinx.coroutines.runBlocking {
-            job.join()
-          }
-        }
-        Log.d(TAG, "Save playback state job completed")
-      }
+      // No wait here: the save reads everything it needs from MPV before it starts,
+      // so it can finish on its own background thread while the player shuts down.
+      // Blocking the main thread to join it was what froze the screen on exit.
 
       cleanupMPV()
       cleanupAudio()
@@ -624,24 +622,26 @@ class PlayerActivity :
     runCatching {
       MPVLib.removeObserver(playerObserver)
 
-      if (isReady) {
+      val gracefulQuit = isReady
+      if (gracefulQuit) {
         // Pause playback first to reduce thread activity
         MPVLib.setPropertyBoolean("pause", true)
 
         // Send quit command to gracefully shut down MPV
         MPVLib.command("quit")
-
-        // Wait briefly for MPV to process quit and clean up internal threads
-        // This prevents race conditions where hardware UI threads try to access
-        // mutexes/queues that are destroyed by MPVLib.destroy()
-        // We use a short blocking wait here as onDestroy is already on the main thread
-        // and this ensures proper cleanup before activity destruction
-        Thread.sleep(100)
       }
 
-      // Now safe to destroy MPV as internal threads have had time to shut down
-      MPVLib.destroy()
-      mpvInitialized = false
+      // Give MPV time to wind its threads down without sleeping on the main thread,
+      // then destroy the engine on the main thread as before.
+      activitySaveScope.launch {
+        if (gracefulQuit) delay(100)
+        withContext(Dispatchers.Main) {
+          runCatching {
+            MPVLib.destroy()
+            mpvInitialized = false
+          }
+        }
+      }
     }.onFailure { e ->
       Log.e(TAG, "Error cleaning up MPV", e)
     }
@@ -2069,15 +2069,13 @@ class PlayerActivity :
       }
     }
 
-    if (isSync) {
-      kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+    // Everything this write needs was read from MPV above, so the database work can
+    // run on a background scope without blocking the caller. Nothing waits on the
+    // main thread any more, including the onPause path when the player is closing.
+    savePlaybackStateJob =
+      activitySaveScope.launch {
         saveBlock()
       }
-    } else {
-      savePlaybackStateJob = lifecycleScope.launch(Dispatchers.IO) {
-        saveBlock()
-      }
-    }
   }
 
   /**
