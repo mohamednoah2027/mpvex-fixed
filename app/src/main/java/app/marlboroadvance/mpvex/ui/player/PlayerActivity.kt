@@ -869,14 +869,18 @@ class PlayerActivity :
    * Initializes the MPV player with the necessary paths and observers.
    */
   private fun setupMPV() {
-    // Copy essential files FIRST, before MPV initialization
-    runCatching {
-      Utils.copyAssets(this@PlayerActivity)
-      syncFromUserMpvDirectory()
-      Log.d(TAG, "MPV config and scripts prepared successfully")
-    }.onFailure { e ->
-      Log.e(TAG, "Error copying MPV config and scripts", e)
-    }
+    // Copy the config, scripts and shaders FIRST: MPV reads them when it starts.
+    // Only those small files are needed before initialization; the fonts, which can
+    // be many megabytes, are synced afterwards on a background thread.
+    val mpvTree =
+      runCatching {
+        Utils.copyAssets(this@PlayerActivity)
+        val tree = syncConfigFromUserMpvDirectory()
+        Log.d(TAG, "MPV config and scripts prepared successfully")
+        tree
+      }.onFailure { e ->
+        Log.e(TAG, "Error copying MPV config and scripts", e)
+      }.getOrNull()
 
     // NOW initialize MPV - it will find and load the scripts we just copied
     player.initialize(filesDir.path, cacheDir.path)
@@ -885,6 +889,13 @@ class PlayerActivity :
 
     // Add observer after initialization
     MPVLib.addObserver(playerObserver)
+
+    // Fonts are only read when subtitles are rendered, so they can be copied off the
+    // main thread after the engine is up instead of delaying the first frame.
+    lifecycleScope.launch(Dispatchers.IO) {
+      runCatching { syncFontsFromUserMpvDirectory(mpvTree) }
+        .onFailure { e -> Log.e(TAG, "Error syncing fonts", e) }
+    }
   }
 
   /**
@@ -895,26 +906,42 @@ class PlayerActivity :
    * if standard subfolders don't exist. Falls back to preferences-based config
    * if no user directory is configured.
    */
-  private fun syncFromUserMpvDirectory() {
+  private fun resolveUserMpvTree(): DocumentFile? {
     val mpvConfStorageUri = advancedPreferences.mpvConfStorageUri.get()
 
     // Try to open the user's MPV directory
-    val tree = if (mpvConfStorageUri.isNotBlank()) {
+    return if (mpvConfStorageUri.isNotBlank()) {
       runCatching {
         DocumentFile.fromTreeUri(this, mpvConfStorageUri.toUri())
       }.getOrNull()?.takeIf { it.exists() && it.canRead() }
     } else null
+  }
 
+  /**
+   * Copies mpv.conf and input.conf from the user's MPV directory. This has to happen
+   * before the engine starts, because MPV reads the config when it initializes.
+   * Returns the user's directory so the font sync can reuse it.
+   */
+  private fun syncConfigFromUserMpvDirectory(): DocumentFile? {
+    val tree = resolveUserMpvTree()
     if (tree != null) {
       Log.d(TAG, "Syncing from user MPV directory: ${tree.uri}")
       syncConfigFiles(tree)
-      syncFonts(tree)
-      Log.d(TAG, "Full MPV directory sync completed")
-    } else {
-      // Fallback: use preferences-based config (no user directory set)
-      Log.d(TAG, "No MPV directory configured, using preferences fallback")
-      copyMPVConfigFromPreferences()
+      return tree
     }
+    // Fallback: use preferences-based config (no user directory set)
+    Log.d(TAG, "No MPV directory configured, using preferences fallback")
+    copyMPVConfigFromPreferences()
+    return null
+  }
+
+  /**
+   * Copies the fonts from the user's MPV directory. Runs on a background thread.
+   */
+  private fun syncFontsFromUserMpvDirectory(tree: DocumentFile?) {
+    if (tree == null) return
+    syncFonts(tree)
+    Log.d(TAG, "Full MPV directory sync completed")
   }
 
   // ==================== Config Files Sync ====================
