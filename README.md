@@ -1,6 +1,83 @@
 ![banner](fastlane/metadata/android/en-US/images/featureGraphic.png)
 
 # mpvExtended
+
+> **This is a modified copy of [marlboro-advance/mpvEx](https://github.com/marlboro-advance/mpvEx).**
+> It is based on commit `f4ea63e` (October 24, 2026) and **the source files have been changed**.
+> The original code is Apache License 2.0, see [LICENSE](LICENSE); the upstream project
+> supplies no NOTICE file, so there was none to carry over. The original project name,
+> icon and store listing are the upstream authors', and this copy is not published
+> anywhere or offered for download.
+
+## What is different from upstream
+
+Every change below is its own commit, so the history shows exactly what moved. The
+defects and their file/line references come from a code review of `f4ea63e`. Nothing
+here was verified on a device: this copy compiles, but no one has run it on a phone.
+
+Player fixes:
+
+| Commit | Defect |
+| --- | --- |
+| `fix(player): keep the current video when the notification opens the player` | The notification opened the player with an empty intent, and `onNewIntent` renamed the video "Unknown Video" and moved the resume position to that key. |
+| `fix(player): stop blocking the main thread when leaving the player` | `onPause` ran a blocking database read and write on the main thread, `onDestroy` blocked again waiting for it, and `cleanupMPV` called `Thread.sleep(100)` on the main thread. |
+| `fix(player): copy fonts off the main thread when the player opens` | Opening the player listed the user's MPV folder and copied every font file on the main thread before the first frame. |
+| `fix(player): grab the notification thumbnail off the main thread` | `MPVLib.grabThumbnail(1080)` ran on the main thread as the file loaded. |
+| `fix(player): keep audio focus and resume after a phone call` | A temporary focus loss paused playback, `pause()` abandoned the focus, and the resume callback was thrown away, so playback never came back. |
+| `fix(player): stop polling the position at 24fps while paused` | A 42ms `time-pos` poll ran on the main thread for the whole life of the player, including while paused and in the background. |
+| `fix(player): coalesce absolute seeks from the seek bar` | Dragging the seek bar sent an exact absolute seek to the engine on every frame. Relative seeks were already coalesced. |
+
+Manifest and storage fixes:
+
+| Commit | Defect |
+| --- | --- |
+| `fix(manifest): stop exporting the media scan receiver` | `MediaScanReceiver` was exported with no permission, so any app could make the library refresh. Note: a non-exported receiver no longer receives media scanner broadcasts sent by other apps or the system scanner, so the automatic refresh on external scans stops working; pull to refresh still does. |
+| `fix(manifest): disable Android backup of the app data` | The app opted into Android cloud backup while network share passwords are stored as plain text. |
+| `fix(database): stop silently wiping the database when a migration is missing` | `fallbackToDestructiveMigration(true)` deleted the whole database, including watch progress, playlists and saved network shares, whenever a migration was missing. A missing migration now fails loudly instead. |
+
+### The two riskier changes
+
+These are separate commits because a wrong call here is worse than the defect:
+
+- `fix(player): keep only one media session active` - the activity and the playback
+  service each created a MediaSession. The service session is the one that survives
+  background playback, so the activity's is now created but left inactive. The risk:
+  anything that relied on the activity's session (Android Auto and Wear paths are the
+  candidates) now gets the service session instead, and that was not tested on a device.
+- `fix(player): shut down the native player when the activity is destroyed` - the
+  engine used to be released only when the activity was finishing, so a destroy
+  without finishing leaked it. The engine is now released unless playback genuinely
+  continues without the activity. The risk: the check that decides this
+  (`serviceBound && !isFinishing`) is a judgement call about when background playback
+  is really running, and getting it wrong either kills background audio or keeps the
+  leak.
+
+### Not changed
+
+- `MediaPlaybackService.onTaskRemoved` still calls `Process.killProcess(myPid())` when
+  the app is swiped away. It looks deliberate (the service also sends `quit` and stops
+  itself first), and removing it changes what happens when the user swipes the app away,
+  so it is left for you to decide.
+- Network share passwords are still stored as plain text in the database
+  (`domain/network/NetworkConnection.kt`). Only the backup exposure was closed. Moving
+  them into EncryptedSharedPreferences or a keystore-backed column is a schema change
+  and was out of scope here.
+- The smaller findings (a full storage scan on every launch, per-step file lookups on
+  the main thread while stepping through a playlist, recursive skipping of missing
+  playlist entries, the file provider exposing the storage root, and the network
+  security config trusting user certificates) are untouched.
+
+### Build
+
+Built with JDK 17, Android SDK platform 37.0 and build-tools 37.0.0:
+
+```
+./gradlew :app:assembleStandardDebug
+```
+
+The debug APK installs alongside a release build only after uninstalling the original,
+because both use the application id `app.marlboroadvance.mpvex`.
+
 [![Google Play](https://img.shields.io/badge/Google_Play-Install-414141?logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=app.adityanarvekar.mpvex&pli=1)
 [![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/marlboro-advance/mpvex.svg?logo=github&label=GitHub&cacheSeconds=3600)](https://github.com/marlboro-advance/mpvex/releases/latest)
 [![GitHub all releases](https://img.shields.io/github/downloads/marlboro-advance/mpvex/total?logo=github&cacheSeconds=3600)](https://github.com/marlboro-advance/mpvex/releases/latest)
