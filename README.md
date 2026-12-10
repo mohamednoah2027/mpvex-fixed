@@ -75,8 +75,9 @@ Built with JDK 17, Android SDK platform 37.0 and build-tools 37.0.0:
 ./gradlew :app:assembleStandardDebug
 ```
 
-The debug APK installs alongside a release build only after uninstalling the original,
-because both use the application id `app.marlboroadvance.mpvex`.
+The debug APK uses the application id `app.marlboroadvance.mpvex.debug`, so it installs
+next to an existing mpvExtended install instead of replacing it. It is debug-signed,
+not release-signed, and it is not the same package as the Play Store version.
 
 [![Google Play](https://img.shields.io/badge/Google_Play-Install-414141?logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=app.adityanarvekar.mpvex&pli=1)
 [![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/marlboro-advance/mpvex.svg?logo=github&label=GitHub&cacheSeconds=3600)](https://github.com/marlboro-advance/mpvex/releases/latest)
