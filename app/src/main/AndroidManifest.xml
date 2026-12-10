@@ -305,9 +305,10 @@
         </receiver>
 
         <!-- Media scan receiver to detect when new videos are added -->
+        <!-- Not exported: any app could otherwise make the library refresh. -->
         <receiver
             android:name=".utils.media.MediaScanReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_SCANNER_FINISHED" />
                 <action android:name="android.intent.action.MEDIA_SCANNER_SCAN_FILE" />
