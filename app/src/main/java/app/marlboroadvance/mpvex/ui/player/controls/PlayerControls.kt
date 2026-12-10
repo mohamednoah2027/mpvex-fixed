@@ -906,7 +906,8 @@ fun PlayerControls(
               }
               isSeeking = true
               resetControlsTimestamp = System.currentTimeMillis()
-              viewModel.seekTo(it.toInt())
+              // Coalesced: dragging the bar no longer sends an exact seek per frame.
+              viewModel.seekToCoalesced(it.toInt())
             },
             onValueChangeFinished = {
               isSeeking = false

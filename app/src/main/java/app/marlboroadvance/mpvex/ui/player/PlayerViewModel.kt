@@ -793,6 +793,24 @@ class PlayerViewModel(
     coalesceSeek(offset)
   }
 
+  /**
+   * Coalesced absolute seek, used while the seek bar is dragged.
+   *
+   * Only the newest position is sent to the engine, so a drag does not flood it with
+   * exact seeks (relative seeks were already coalesced, absolute ones were not).
+   */
+  fun seekToCoalesced(position: Int) {
+    pendingSeekTo = position
+    if (seekToCoalesceJob?.isActive == true) return
+    seekToCoalesceJob =
+      viewModelScope.launch(Dispatchers.IO) {
+        delay(SEEK_COALESCE_DELAY_MS)
+        val target = pendingSeekTo ?: return@launch
+        pendingSeekTo = null
+        seekTo(target)
+      }
+  }
+
   fun seekTo(position: Int) {
     viewModelScope.launch(Dispatchers.IO) {
       val maxDuration = MPVLib.getPropertyInt("duration") ?: 0
@@ -819,6 +837,9 @@ class PlayerViewModel(
       MPVLib.command("seek", clampedPosition.toString(), seekMode)
     }
   }
+
+  private var pendingSeekTo: Int? = null
+  private var seekToCoalesceJob: Job? = null
 
   private fun coalesceSeek(offset: Int) {
     pendingSeekOffset += offset
