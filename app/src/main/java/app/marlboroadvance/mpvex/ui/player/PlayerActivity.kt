@@ -2808,16 +2808,12 @@ class PlayerActivity :
     
     // Get media info before starting service
     val artist = runCatching { MPVLib.getPropertyString("metadata/artist") }.getOrNull() ?: ""
-    val thumbnail = runCatching { MPVLib.grabThumbnail(1080) }.getOrNull()
-    
+
     // Pass media info via intent extras
     val intent = Intent(this, MediaPlaybackService::class.java).apply {
       putExtra("media_title", fileName)
       putExtra("media_artist", artist)
     }
-    
-    // Store thumbnail in companion object for service to access
-    MediaPlaybackService.thumbnail = thumbnail
     
     try {
       startForegroundService(intent)
@@ -2825,6 +2821,15 @@ class PlayerActivity :
       Log.d(TAG, "Service start and bind initiated")
     } catch (e: Exception) {
       Log.e(TAG, "Error starting/binding service", e)
+    }
+
+    // Grabbing a frame from the engine takes long enough to be visible on screen, so
+    // it runs on a background thread and the notification picks it up afterwards.
+    lifecycleScope.launch(Dispatchers.IO) {
+      val thumbnail = runCatching { MPVLib.grabThumbnail(1080) }.getOrNull() ?: return@launch
+      withContext(Dispatchers.Main) {
+        mediaPlaybackService?.setMediaInfo(title = fileName, artist = artist, thumbnail = thumbnail)
+      }
     }
   }
 
