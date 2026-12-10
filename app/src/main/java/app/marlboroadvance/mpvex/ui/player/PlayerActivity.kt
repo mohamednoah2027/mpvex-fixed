@@ -2706,7 +2706,10 @@ class PlayerActivity :
               }
             },
           )
-          isActive = true
+          // Kept inactive on purpose: MediaPlaybackService owns the session that the
+          // lock screen, Bluetooth and media buttons bind to. Two active sessions made
+          // controls flap between them, so only the service's session is active.
+          isActive = false
         }
       playbackStateBuilder =
         PlaybackState
