@@ -277,6 +277,12 @@ class PlayerActivity :
    */
   private var restoreAudioFocus: () -> Unit = {}
 
+  /** True while this activity actually holds audio focus. */
+  private var hasAudioFocus = false
+
+  /** True while focus was lost temporarily (a call, another app) and must be kept. */
+  private var audioFocusLossTransient = false
+
   // ==================== Broadcast Receivers ====================
 
   /**
@@ -307,6 +313,11 @@ class PlayerActivity :
           // Save current state to restore later
           val oldRestore = restoreAudioFocus
           val wasPlayerPaused = viewModel.paused ?: false
+          if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            // The system hands the focus back on its own after a temporary loss, so
+            // pause must not abandon it: keep the request and the resume callback.
+            audioFocusLossTransient = true
+          }
           viewModel.pause()
           restoreAudioFocus = {
             oldRestore()
@@ -323,7 +334,9 @@ class PlayerActivity :
         }
 
         AudioManager.AUDIOFOCUS_GAIN -> {
-          // Restore previous audio state
+          // Focus is ours again, so playback may resume.
+          audioFocusLossTransient = false
+          hasAudioFocus = true
           restoreAudioFocus()
           restoreAudioFocus = {}
         }
@@ -551,6 +564,7 @@ class PlayerActivity :
     val result = audioManager.requestAudioFocus(req)
     return when (result) {
       AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
+        hasAudioFocus = true
         restoreAudioFocus = {}
         true
       }
@@ -648,10 +662,15 @@ class PlayerActivity :
   }
 
   override fun abandonAudioFocus() {
-    if (restoreAudioFocus != {}) {
-      audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-      restoreAudioFocus = {}
-    }
+    // Never drop focus while it is only temporarily taken away (a call, another
+    // app's sound): abandoning it there threw away the resume callback, so playback
+    // never came back. The old guard (`restoreAudioFocus != {}`) compared two
+    // different lambda objects and was always true.
+    if (audioFocusLossTransient) return
+    if (!hasAudioFocus) return
+    audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+    hasAudioFocus = false
+    restoreAudioFocus = {}
   }
 
   private fun cleanupAudio() {
