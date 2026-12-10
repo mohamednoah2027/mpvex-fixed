@@ -75,6 +75,10 @@ Built with JDK 17, Android SDK platform 37.0 and build-tools 37.0.0:
 ./gradlew :app:assembleStandardDebug
 ```
 
+A built copy of this APK is committed under `apk/` so it can be downloaded without a
+build machine. It is a build output, not source, and can be deleted without affecting
+the code.
+
 The debug APK uses the application id `app.marlboroadvance.mpvex.debug`, so it installs
 next to an existing mpvExtended install instead of replacing it. It is debug-signed,
 not release-signed, and it is not the same package as the Play Store version.
