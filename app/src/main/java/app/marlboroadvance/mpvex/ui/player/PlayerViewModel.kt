@@ -117,14 +117,20 @@ class PlayerViewModel(
   private val volumeBoostCap by MPVLib.propInt["volume-max"].collectAsState(viewModelScope)
 
   init {
-    // Poll precise position only when playing
+    // Poll the precise position only while playing: a 24fps loop on the main thread
+    // for the whole life of the player, paused or in the background, is wasted work.
     viewModelScope.launch {
       while (isActive) {
-        val time = MPVLib.getPropertyDouble("time-pos")
-        if (time != null) {
-          _precisePosition.value = time.toFloat()
+        val playing = MPVLib.getPropertyBoolean("pause") != true
+        if (playing) {
+          val time = withContext(Dispatchers.Default) { MPVLib.getPropertyDouble("time-pos") }
+          if (time != null) {
+            _precisePosition.value = time.toFloat()
+          }
+          delay(42) // ~24fps updates while playing
+        } else {
+          delay(500) // idle check while paused
         }
-        delay(42) // ~24fps updates
       }
     }
 
