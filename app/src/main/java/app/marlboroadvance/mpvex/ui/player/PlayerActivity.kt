@@ -1162,6 +1162,8 @@ class PlayerActivity :
   private fun setIntentExtras(
     extras: Bundle?,
     applyPosition: Boolean = true,
+    applySubtitles: Boolean = true,
+    applyHeaders: Boolean = true,
   ) {
     if (extras == null) return
 
@@ -1171,8 +1173,8 @@ class PlayerActivity :
       }
     }
 
-    addSubtitlesFromExtras(extras)
-    setHttpHeadersFromExtras(extras)
+    if (applySubtitles) addSubtitlesFromExtras(extras)
+    if (applyHeaders) setHttpHeadersFromExtras(extras)
   }
 
   /**
@@ -1816,12 +1818,23 @@ class PlayerActivity :
     // Reset AB loop values when video changes
     viewModel.clearABLoop()
 
-    // The position in the launch intent belongs to the file that was opened, not to every item
-    // the playlist steps through: applying it to a later item jumped it to the first item's place.
+    // The launch intent describes the file that was opened, not every item the playlist steps
+    // through. Its position and its subtitle list belong to that one item; its headers describe
+    // the source, so they still apply to the rest of the playlist unless an item comes from a
+    // different host.
     val launchUri = extractUriFromIntent(intent)
     val loadedUri = playlist.getOrNull(playlistIndex)
     val isLaunchItem = launchUri == null || loadedUri == null || launchUri == loadedUri
-    setIntentExtras(intent.extras, applyPosition = isLaunchItem)
+    val launchHost = launchUri?.host
+    val loadedHost = loadedUri?.host
+    val sameSource =
+      launchHost == null || loadedHost == null || launchHost.equals(loadedHost, ignoreCase = true)
+    setIntentExtras(
+      intent.extras,
+      applyPosition = isLaunchItem,
+      applySubtitles = isLaunchItem,
+      applyHeaders = sameSource,
+    )
 
     lifecycleScope.launch(Dispatchers.IO) {
       // Load playback state (will skip track restoration if preferred language configured)
