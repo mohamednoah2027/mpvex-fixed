@@ -3101,7 +3101,7 @@ class PlayerActivity :
       if (shuffledPosition > 0) {
         shuffledPosition--
         playlistIndex = shuffledIndices[shuffledPosition]
-        loadPlaylistItem(playlistIndex)
+        loadPlaylistItem(playlistIndex, step = -1)
       } else if (viewModel.shouldRepeatPlaylist()) {
         // At beginning of shuffled playlist with repeat ALL: go to end
         shuffledPosition = shuffledIndices.size - 1
@@ -3112,7 +3112,7 @@ class PlayerActivity :
       // Normal sequential playback
       if (playlistIndex > 0) {
         playlistIndex--
-        loadPlaylistItem(playlistIndex)
+        loadPlaylistItem(playlistIndex, step = -1)
       } else if (viewModel.shouldRepeatPlaylist()) {
         // At beginning of playlist with repeat ALL: go to last item
         playlistIndex = effectiveSize - 1
@@ -3124,19 +3124,25 @@ class PlayerActivity :
   /**
    * Load a playlist item by index
    */
-  private fun loadPlaylistItem(index: Int) {
+  private fun loadPlaylistItem(
+    index: Int,
+    step: Int = 1,
+  ) {
     // All items are loaded - just validate index and load directly
     if (index < 0 || index >= playlist.size) {
       Log.e(TAG, "Invalid playlist index: $index (playlist size: ${playlist.size})")
       return
     }
-    loadPlaylistItemInternal(index)
+    loadPlaylistItemInternal(index, step)
   }
 
   /**
    * Internal method to load a playlist item
    */
-  private fun loadPlaylistItemInternal(index: Int) {
+  private fun loadPlaylistItemInternal(
+    index: Int,
+    step: Int = 1,
+  ) {
     if (index < 0 || index >= playlist.size) {
       Log.e(TAG, "Invalid playlist index: $index (playlist size: ${playlist.size})")
       return
@@ -3147,27 +3153,29 @@ class PlayerActivity :
       saveVideoPlaybackState(fileName)
     }
 
-    val uri = playlist[index]
-
     // Skip playlist items whose local file was deleted (e.g. externally) so we
-    // don't get stuck on a missing file. Advance to the next playable item,
-    // or finish if there's nothing left.
-    if (isLocalFileMissing(uri)) {
-      Log.w(TAG, "Skipping missing playlist item at index $index: $uri")
+    // don't get stuck on a missing file. Walk on in the direction the caller was
+    // moving, and do it in a loop: the previous version recursed, which could
+    // overflow the stack on a long playlist of dead entries.
+    var resolvedIndex = index
+    var uri = playlist[resolvedIndex]
+    while (isLocalFileMissing(uri)) {
+      Log.w(TAG, "Skipping missing playlist item at index $resolvedIndex: $uri")
       viewModel.showToast(getString(app.marlboroadvance.mpvex.R.string.toast_file_no_longer_exists))
-      val nextIndex = index + 1
-      if (nextIndex < playlist.size) {
-        loadPlaylistItemInternal(nextIndex)
-      } else if (playerPreferences.closeAfterReachingEndOfVideo.get()) {
-        finishAndRemoveTask()
+      resolvedIndex += step
+      if (resolvedIndex < 0 || resolvedIndex >= playlist.size) {
+        if (playerPreferences.closeAfterReachingEndOfVideo.get()) {
+          finishAndRemoveTask()
+        }
+        return
       }
-      return
+      uri = playlist[resolvedIndex]
     }
 
     val playableUri = uri.openContentFd(this) ?: uri.toString()
 
     // Update playlist index
-    playlistIndex = index
+    playlistIndex = resolvedIndex
 
     // Extract and set the new file name
     fileName = getFileNameFromUri(uri)
