@@ -240,11 +240,13 @@ class PlayerViewModel(
   private var lastAutoSelectedMediaTitle: String? = null
 
   // External subtitle tracking
-  private val _externalSubtitles = mutableListOf<String>()
+  // Read on the main thread, changed from subtitle work on Dispatchers.IO.
+  private val _externalSubtitles = java.util.concurrent.CopyOnWriteArrayList<String>()
   val externalSubtitles: List<String> get() = _externalSubtitles.toList()
   
   // Mapping from mpv internal path/URI to the original source URI (resolves deletion issues)
-  private val mpvPathToUriMap = mutableMapOf<String, String>()
+  // Written from subtitle loading on Dispatchers.IO and read on the main thread.
+  private val mpvPathToUriMap = java.util.concurrent.ConcurrentHashMap<String, String>()
 
   // Repeat and Shuffle state
   private val _repeatMode = MutableStateFlow(RepeatMode.OFF)
@@ -330,10 +332,12 @@ class PlayerViewModel(
   // Seek coalescing for smooth performance
   private var pendingSeekOffset: Int = 0
   private var seekCoalesceJob: Job? = null
+  private var brightnessPersistJob: Job? = null
 
   private companion object {
     const val TAG = "PlayerViewModel"
     const val SEEK_COALESCE_DELAY_MS = 60L
+    const val BRIGHTNESS_PERSIST_DELAY_MS = 400L
     val VALID_SUBTITLE_EXTENSIONS =
       setOf(
         // Common & modern
@@ -934,9 +938,15 @@ class PlayerViewModel(
       }
     currentBrightness.value = coercedBrightness
 
-    // Save brightness to preferences if enabled
+    // Save brightness to preferences if enabled. Dragging the slider calls this on every
+    // move, so the write waits until the value settles instead of running per pixel.
     if (playerPreferences.rememberBrightness.get()) {
-      playerPreferences.defaultBrightness.set(coercedBrightness)
+      brightnessPersistJob?.cancel()
+      brightnessPersistJob =
+        viewModelScope.launch {
+          delay(BRIGHTNESS_PERSIST_DELAY_MS)
+          playerPreferences.defaultBrightness.set(coercedBrightness)
+        }
     }
   }
 
