@@ -234,7 +234,6 @@ class PlayerActivity :
    * saved while the player is closing.
    */
   private val activitySaveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-  private var wasPlayingBeforePause = false // Track if video was playing before pause
 
   // ==================== Background Playback ====================
 
@@ -708,7 +707,6 @@ class PlayerActivity :
         // Tell MPV to stop processing to reduce busywork during cleanup
         MPVLib.command("stop")
       } else if (!isInPip && shouldPause) {
-        wasPlayingBeforePause = !(viewModel.paused ?: true)
         viewModel.pause()
       }
 
