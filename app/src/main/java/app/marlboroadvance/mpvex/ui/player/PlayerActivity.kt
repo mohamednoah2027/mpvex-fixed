@@ -2040,6 +2040,11 @@ class PlayerActivity :
   private fun saveVideoPlaybackState(mediaTitle: String, isSync: Boolean = false) {
     if (mediaIdentifier.isBlank()) return
 
+    // Take a copy now: the write runs on another thread and mediaIdentifier is
+    // reassigned when the next playlist item loads. Reading the field later saved the
+    // old video's position under the new video's key.
+    val identifier = mediaIdentifier
+
     // Cancel any previous pending save operation
     savePlaybackStateJob?.cancel()
 
@@ -2065,7 +2070,7 @@ class PlayerActivity :
 
     val saveBlock: suspend () -> Unit = {
       runCatching {
-        val oldState = playbackStateRepository.getVideoDataByTitle(mediaIdentifier)
+        val oldState = playbackStateRepository.getVideoDataByTitle(identifier)
         Log.d(TAG, "Saving playback state for: $mediaTitle (identifier: $mediaIdentifier)")
 
         val duration = if (currentDuration > 0) {
@@ -2097,7 +2102,7 @@ class PlayerActivity :
 
         playbackStateRepository.upsert(
           PlaybackStateEntity(
-            mediaTitle = mediaIdentifier,
+            mediaTitle = identifier,
             lastPosition = lastPosition,
             playbackSpeed = speed,
             videoZoom = videoZoom,
