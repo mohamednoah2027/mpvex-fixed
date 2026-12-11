@@ -48,7 +48,9 @@ class App : Application() {
       }
     }
     
-    // Trigger media scan on app launch to detect new videos
+    // Scan the storage root once, on the first launch after install, so the library picks up
+    // files that existed before the app did. MediaStore keeps itself current after that, so
+    // repeating a full scan on every launch only costs time.
     applicationScope.launch {
       runCatching {
         triggerMediaScanOnLaunch()
@@ -62,6 +64,10 @@ class App : Application() {
    */
   private fun triggerMediaScanOnLaunch() {
     try {
+      val prefs = getSharedPreferences("app_launch_scan", android.content.Context.MODE_PRIVATE)
+      if (prefs.getBoolean("done", false)) return
+      prefs.edit().putBoolean("done", true).apply()
+
       val externalStorage = android.os.Environment.getExternalStorageDirectory()
       
       android.media.MediaScannerConnection.scanFile(
