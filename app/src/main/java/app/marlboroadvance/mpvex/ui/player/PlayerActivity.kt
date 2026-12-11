@@ -2243,8 +2243,11 @@ class PlayerActivity :
     val audioDelay = state.audioDelay / DELAY_DIVISOR
 
     // Restore external subtitles first
+    val trackCountBefore = MPVLib.getPropertyInt("track-list/count") ?: 0
+    var expectedExternalTracks = 0
     if (state.externalSubtitles.isNotBlank()) {
       val externalSubUris = state.externalSubtitles.split("|").filter { it.isNotBlank() }
+      expectedExternalTracks = externalSubUris.size
       Log.d(TAG, "Restoring ${externalSubUris.size} external subtitle(s)")
 
       for (subUri in externalSubUris) {
@@ -2252,26 +2255,41 @@ class PlayerActivity :
       }
     }
 
-    // Always restore subtitle and audio tracks from saved state
-    // User's manual selection has highest priority
-    if (state.sid > 0) {
-      player.sid = state.sid
-      Log.d(TAG, "Restored primary subtitle track: ${state.sid} (user selection)")
-      if (state.secondarySid > 0 && state.secondarySid != state.sid) {
-        player.secondarySid = state.secondarySid
-        Log.d(TAG, "Restored secondary subtitle track: ${state.secondarySid} (user selection)")
-      } else {
-        player.secondarySid = -1
+    // The subtitles above are added asynchronously. A saved track id only means something once
+    // mpv has registered those tracks, so wait for the track list to grow before restoring the
+    // selection; setting it earlier points at a track that does not exist yet.
+    lifecycleScope.launch {
+      if (expectedExternalTracks > 0) {
+        var waited = 0
+        while (waited < 3000) {
+          val count = MPVLib.getPropertyInt("track-list/count") ?: 0
+          if (count >= trackCountBefore + expectedExternalTracks) break
+          delay(50)
+          waited += 50
+        }
       }
-    } else if (state.secondarySid > 0) {
-      player.sid = state.secondarySid
-      player.secondarySid = -1
-      Log.d(TAG, "Promoted saved secondary subtitle track ${state.secondarySid} to primary: single subtitle must stay at bottom")
-    }
 
-    if (state.aid > 0) {
-      player.aid = state.aid
-      Log.d(TAG, "Restored audio track: ${state.aid} (user selection)")
+      // Always restore subtitle and audio tracks from saved state
+      // User's manual selection has highest priority
+      if (state.sid > 0) {
+        player.sid = state.sid
+        Log.d(TAG, "Restored primary subtitle track: ${state.sid} (user selection)")
+        if (state.secondarySid > 0 && state.secondarySid != state.sid) {
+          player.secondarySid = state.secondarySid
+          Log.d(TAG, "Restored secondary subtitle track: ${state.secondarySid} (user selection)")
+        } else {
+          player.secondarySid = -1
+        }
+      } else if (state.secondarySid > 0) {
+        player.sid = state.secondarySid
+        player.secondarySid = -1
+        Log.d(TAG, "Promoted saved secondary subtitle track ${state.secondarySid} to primary: single subtitle must stay at bottom")
+      }
+
+      if (state.aid > 0) {
+        player.aid = state.aid
+        Log.d(TAG, "Restored audio track: ${state.aid} (user selection)")
+      }
     }
 
     MPVLib.setPropertyDouble("sub-delay", subDelay)
