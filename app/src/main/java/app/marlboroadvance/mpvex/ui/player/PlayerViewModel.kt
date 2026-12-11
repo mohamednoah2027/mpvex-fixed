@@ -364,10 +364,13 @@ class PlayerViewModel(
 
     timerJob =
       viewModelScope.launch {
-        for (time in seconds downTo 0) {
+        // Count down to 1, then pause: the old loop also slept a full second after
+        // showing zero, so playback stopped one second late.
+        for (time in seconds downTo 1) {
           _remainingTime.value = time
           delay(1000)
         }
+        _remainingTime.value = 0
         MPVLib.setPropertyBoolean("pause", true)
         showToast(host.context.getString(R.string.toast_sleep_timer_ended))
       }
