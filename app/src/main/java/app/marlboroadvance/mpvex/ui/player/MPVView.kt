@@ -274,8 +274,10 @@ class MPVView(
       MPVLib.setOptionString("sub-ass-justify", "yes")
       MPVLib.setOptionString("secondary-sub-ass-override", "force")
     } else {
-      MPVLib.setOptionString("sub-ass-override", "no")
-      MPVLib.setOptionString("secondary-sub-ass-override", "no")
+      // PlayerActivity applies "scale" after every file load; starting at "no" made the
+      // first ASS subtitle render at a different size than the user had chosen.
+      MPVLib.setOptionString("sub-ass-override", "scale")
+      MPVLib.setOptionString("secondary-sub-ass-override", "scale")
     }
 
     // Typography and styling for both primary and secondary
