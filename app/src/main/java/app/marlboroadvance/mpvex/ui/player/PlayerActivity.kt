@@ -1763,8 +1763,10 @@ class PlayerActivity :
       }
       mediaIdentifier = getMediaIdentifier(intent, fileName)
     } else if (mediaIdentifier.isBlank()) {
-      // If fileName was already set, but mediaIdentifier is missing, set it for safety
-      mediaIdentifier = getMediaIdentifier(intent, fileName)
+      // If fileName was already set, but mediaIdentifier is missing, derive it from the item
+      // that is loaded, not from the launch intent that described the first item.
+      val loadedUri = playlist.getOrNull(playlistIndex) ?: extractUriFromIntent(intent)
+      mediaIdentifier = loadedUri?.let { getMediaIdentifierFromUri(it, fileName) } ?: getMediaIdentifier(intent, fileName)
     }
 
     // Start media notification service (like YouTube - always show notification)
@@ -3444,7 +3446,8 @@ class PlayerActivity :
         (MPVLib.getPropertyDouble("duration") ?: 0.0).times(1000).toLong()
       }.getOrDefault(0L)
       if (durMs > 0L) {
-        val uri = extractUriFromIntent(intent) ?: return@launch
+        // Use the item that is actually playing: the launch intent only describes the first one.
+        val uri = playlist.getOrNull(playlistIndex) ?: extractUriFromIntent(intent) ?: return@launch
         val filePath = when (uri.scheme) {
           "file" -> uri.path ?: uri.toString()
           "content" -> {
