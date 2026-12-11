@@ -1203,14 +1203,18 @@ class PlayerActivity :
     extras?.getStringArray("headers")?.let { headers ->
       if (headers.isEmpty()) return@let
 
-      if (headers[0].startsWith("User-Agent", ignoreCase = true)) {
+      // The array is alternating name/value pairs. Only read a value that is there:
+      // a one-element array used to throw ArrayIndexOutOfBoundsException on open.
+      var firstPair = 0
+      if (headers[0].startsWith("User-Agent", ignoreCase = true) && headers.size >= 2) {
         MPVLib.setPropertyString("user-agent", headers[1])
+        firstPair = 2
       }
 
-      if (headers.size > 2) {
+      if (headers.size > firstPair) {
         headers
           .asSequence()
-          .drop(2)
+          .drop(firstPair)
           .chunked(2)
           .filter { it.size == 2 }
           .forEach { (key, value) ->
