@@ -35,6 +35,18 @@ Manifest and storage fixes:
 | `fix(manifest): disable Android backup of the app data` | The app opted into Android cloud backup while network share passwords are stored as plain text. |
 | `fix(database): stop silently wiping the database when a migration is missing` | `fallbackToDestructiveMigration(true)` deleted the whole database, including watch progress, playlists and saved network shares, whenever a migration was missing. A missing migration now fails loudly instead. |
 
+Second round, after a second review of the same commit (`f4ea63e`):
+
+| Commit | Defect |
+| --- | --- |
+| `fix(player): save playback state under the identifier it was read for` | The save ran on a background thread and read `mediaIdentifier` there, so a playlist step wrote the old video's position, speed, subtitles and zoom under the new video's key. |
+| `fix(player): stop the header parser crashing and skipping a header` | A `headers` array holding only `User-Agent` was read as `headers[1]` and crashed the open, and the parser always dropped the first pair, so the first non-User-Agent header was never applied. |
+| `fix(player): stop the sleep timer running one second past zero` | The countdown slept a full second after showing zero, so playback stopped late. |
+| `fix(player): remove the unused wasPlayingBeforePause flag` | Written in `onPause`, read nowhere: dead code that implied a resume feature that does not exist. |
+| `fix(player): tell the user when a file fails to open` | `MPV_EVENT_END_FILE` was not handled, so a failed open left a black screen with no message. |
+| `fix(player): label the notification buttons for what they do` | The notification's Previous and Next buttons seek 10 seconds; they were labelled Previous and Next. |
+| `fix(player): use the same sub-ass-override at startup as after a file loads` | `MPVView` started at `no` while `PlayerActivity` applies `scale` or `force` after every load, so the first ASS subtitle rendered at the wrong size. |
+
 ### The two riskier changes
 
 These are separate commits because a wrong call here is worse than the defect:
