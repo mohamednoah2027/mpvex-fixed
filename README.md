@@ -59,6 +59,17 @@ Third round, from the same review list:
 | `fix(share): stop exposing the whole filesystem through FileProvider` | `provider_paths.xml` declared a `root-path` of `.`, so any app holding a share URI could read anything the app can read. It now covers `/storage` only. |
 | `fix(player): skip a deleted file in the direction playback is moving` | Skipping always jumped forward, so going back past a deleted file landed after the current one, and the skip recursed. |
 
+Fourth round, from the same review list:
+
+| Commit | Defect |
+| --- | --- |
+| `fix(player): take each playlist item's identity from its own uri` | The duration write and the media identifier fallback both read the launch intent, which only describes the first item, so a later item was identified by the first one's uri. |
+| `fix(player): apply the launch position only to the item it belongs to` | The position in the launch intent was written to mpv on every load, so stepping through a playlist jumped each item to where the first one was opened. |
+| `fix(player): stop a title update resetting the view and the subtitles` | `setMediaTitle` cleared the external subtitle list and pushed the saved aspect, zoom and pan back over the view whenever the stream reported a new title. |
+| `fix(player): wait for the external subtitles before restoring the track id` | The saved subtitle and audio track ids were applied while the external subtitles were still being added asynchronously, so the id pointed at a track mpv had not registered yet. |
+| `fix(app): scan the library once instead of on every launch` | A full storage scan ran on every start. It now runs once after install; MediaStore keeps itself current afterwards. |
+| `fix(player): resolve playlist display names off the main thread` | Every step queried MediaStore for the item's display name on the main thread. The names are resolved in the background and cached. |
+
 ### The riskier changes
 
 These are separate commits because a wrong call here is worse than the defect:
@@ -88,13 +99,11 @@ These are separate commits because a wrong call here is worse than the defect:
 - `MediaPlaybackService.onTaskRemoved` still calls `Process.killProcess(myPid())` when
   the app is swiped away. That behaviour looks deliberate and is left alone; the lost
   progress it caused is handled by the periodic save instead.
-- A full storage scan still runs on every launch (`App.kt`), the per-step file lookups
-  while stepping through a playlist still run on the main thread, playlist items still
-  reuse the launch intent, a stream title change still resets zoom and clears the
-  subtitle selection, restoring external subtitles still happens in the order the
-  review called unreliable, and the network security config still trusts user
-  certificates. Each of these needs a decision about intended behaviour that compiling
-  the code cannot settle, so they are left as they are.
+- The launch intent's subtitle and header extras are still applied to every playlist item.
+  The position is now scoped to the item it belongs to, but a playlist item carries no
+  extras of its own, so deciding what a later item should get instead is a product
+  decision rather than a fix.
+- The network security config still trusts user certificates.
 - The `user-data` and `mpvex` script properties that nothing reads are still there.
   Wiring them up would add behaviour nobody asked for; deleting them would change a
   script API. Both are for you to decide.
