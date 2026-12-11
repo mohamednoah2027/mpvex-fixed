@@ -318,9 +318,11 @@ class MediaPlaybackService :
 
     // Create notification actions
     val previousAction =
+      // These buttons seek 10 seconds, so they are labelled for what they do instead
+      // of promising the previous or next playlist item.
       NotificationCompat.Action(
         android.R.drawable.ic_media_previous,
-        "Previous",
+        "Back 10s",
         MediaButtonReceiver.buildMediaButtonPendingIntent(
           this,
           PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS,
@@ -340,7 +342,7 @@ class MediaPlaybackService :
     val nextAction =
       NotificationCompat.Action(
         android.R.drawable.ic_media_next,
-        "Next",
+        "Forward 10s",
         MediaButtonReceiver.buildMediaButtonPendingIntent(
           this,
           PlaybackStateCompat.ACTION_SKIP_TO_NEXT,
