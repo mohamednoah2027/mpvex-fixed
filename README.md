@@ -47,7 +47,19 @@ Second round, after a second review of the same commit (`f4ea63e`):
 | `fix(player): label the notification buttons for what they do` | The notification's Previous and Next buttons seek 10 seconds; they were labelled Previous and Next. |
 | `fix(player): use the same sub-ass-override at startup as after a file loads` | `MPVView` started at `no` while `PlayerActivity` applies `scale` or `force` after every load, so the first ASS subtitle rendered at the wrong size. |
 
-### The two riskier changes
+Third round, from the same review list:
+
+| Commit | Defect |
+| --- | --- |
+| `fix(player): save the position every 15 seconds while playing` | The only saves were on pause and on destroy. Swiping the app away calls `Process.killProcess`, so everything since the last pause was lost. The kill is untouched; the loss window is now at most 15 seconds. |
+| `fix(network): encrypt saved share passwords and migrate the plain ones` | SMB, FTP and WebDAV passwords sat in the database as plain text. They are now AES/GCM ciphertext with the key in the Android keystore, and `MIGRATION_9_10` encrypts the values already stored (database version 8 to 10). |
+| `fix(player): resume playback when a second finger cancels a seek` | A second finger cancelled the seek but left playback paused, with nothing on screen to explain it. |
+| `fix(player): keep the buffering spinner visible while the controls are hidden` | The spinner was drawn inside the controls overlay, so a stalled stream looked like a frozen picture. |
+| `fix(player): keep subtitle state and the brightness write off the hot path` | The external subtitle list and the mpv-path map were plain collections written from `Dispatchers.IO` and read on the main thread, and remembering brightness wrote the preference on every finger move. |
+| `fix(share): stop exposing the whole filesystem through FileProvider` | `provider_paths.xml` declared a `root-path` of `.`, so any app holding a share URI could read anything the app can read. It now covers `/storage` only. |
+| `fix(player): skip a deleted file in the direction playback is moving` | Skipping always jumped forward, so going back past a deleted file landed after the current one, and the skip recursed. |
+
+### The riskier changes
 
 These are separate commits because a wrong call here is worse than the defect:
 
@@ -56,6 +68,13 @@ These are separate commits because a wrong call here is worse than the defect:
   background playback, so the activity's is now created but left inactive. The risk:
   anything that relied on the activity's session (Android Auto and Wear paths are the
   candidates) now gets the service session instead, and that was not tested on a device.
+- `fix(network): encrypt saved share passwords and migrate the plain ones` - the
+  database version moved from 8 to 10 to add `MIGRATION_9_10`, which rewrites the stored
+  passwords in place. Two things to know. The key lives in the Android keystore, so a
+  database restored to another device cannot decrypt its old passwords; the app hands
+  back the stored value in that case, so the share fails to connect instead of crashing.
+  And the migration was not run against a real pre-upgrade database here, because that
+  needs a device or an emulator.
 - `fix(player): shut down the native player when the activity is destroyed` - the
   engine used to be released only when the activity was finishing, so a destroy
   without finishing leaked it. The engine is now released unless playback genuinely
@@ -67,17 +86,18 @@ These are separate commits because a wrong call here is worse than the defect:
 ### Not changed
 
 - `MediaPlaybackService.onTaskRemoved` still calls `Process.killProcess(myPid())` when
-  the app is swiped away. It looks deliberate (the service also sends `quit` and stops
-  itself first), and removing it changes what happens when the user swipes the app away,
-  so it is left for you to decide.
-- Network share passwords are still stored as plain text in the database
-  (`domain/network/NetworkConnection.kt`). Only the backup exposure was closed. Moving
-  them into EncryptedSharedPreferences or a keystore-backed column is a schema change
-  and was out of scope here.
-- The smaller findings (a full storage scan on every launch, per-step file lookups on
-  the main thread while stepping through a playlist, recursive skipping of missing
-  playlist entries, the file provider exposing the storage root, and the network
-  security config trusting user certificates) are untouched.
+  the app is swiped away. That behaviour looks deliberate and is left alone; the lost
+  progress it caused is handled by the periodic save instead.
+- A full storage scan still runs on every launch (`App.kt`), the per-step file lookups
+  while stepping through a playlist still run on the main thread, playlist items still
+  reuse the launch intent, a stream title change still resets zoom and clears the
+  subtitle selection, restoring external subtitles still happens in the order the
+  review called unreliable, and the network security config still trusts user
+  certificates. Each of these needs a decision about intended behaviour that compiling
+  the code cannot settle, so they are left as they are.
+- The `user-data` and `mpvex` script properties that nothing reads are still there.
+  Wiring them up would add behaviour nobody asked for; deleting them would change a
+  script API. Both are for you to decide.
 
 ### Build
 
