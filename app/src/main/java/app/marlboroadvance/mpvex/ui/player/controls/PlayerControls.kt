@@ -609,8 +609,11 @@ fun PlayerControls(
           )
         }
 
+        val showLoadingCircle by playerPreferences.showLoadingCircle.collectAsState()
         AnimatedVisibility(
-          visible = controlsShown && !areControlsLocked,
+          // The buffering spinner sat inside the controls, so it disappeared with them and a
+          // stalled stream looked like a frozen picture.
+          visible = (controlsShown && !areControlsLocked) || (pausedForCache == true && showLoadingCircle),
           enter = fadeIn(playerControlsEnterAnimationSpec()),
           exit = fadeOut(playerControlsExitAnimationSpec()),
           modifier =
@@ -625,7 +628,6 @@ fun PlayerControls(
               }
             },
         ) {
-          val showLoadingCircle by playerPreferences.showLoadingCircle.collectAsState()
           val icon = AnimatedImageVector.animatedVectorResource(R.drawable.anim_play_to_pause)
           val interaction = remember { MutableInteractionSource() }
 
