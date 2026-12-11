@@ -18,8 +18,9 @@
     <external-cache-path
         name="external_cache"
         path="." />
-    <!-- Allow sharing files from removable media (SD cards, USB OTG mounted at /mnt/media_rw/) -->
+    <!-- Allow sharing files from removable media (SD cards mount under /storage/).
+         This used to be path=".", which exposed the whole filesystem through the provider. -->
     <root-path
         name="root_path"
-        path="." />
+        path="storage" />
 </paths>
