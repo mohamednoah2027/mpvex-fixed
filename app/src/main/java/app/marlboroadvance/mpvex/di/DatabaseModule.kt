@@ -485,7 +485,7 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
     // Update after the cursor is closed: writing while iterating is not safe.
     pending.forEach { (id, encrypted) ->
       if (encrypted.isNotEmpty()) {
-        db.execSQL("UPDATE network_connections SET password = ? WHERE id = ?", arrayOf(encrypted, id))
+        db.execSQL("UPDATE network_connections SET password = ? WHERE id = ?", arrayOf<Any>(encrypted, id))
       }
     }
   }

@@ -813,6 +813,7 @@ fun GestureHandler(
           var hasStartedSeeking = false
           var initialVideoPosition = 0f
           var wasPlayerAlreadyPaused = false
+          var pausedForSeek = false
           // Use the sensitivity preference instead of hardcoded value
           val seekSensitivity = horizontalSwipeSensitivity
           
@@ -846,6 +847,7 @@ fun GestureHandler(
                     wasPlayerAlreadyPaused = paused ?: false
                     if (!wasPlayerAlreadyPaused) {
                       viewModel.pause()
+                      pausedForSeek = true
                     }
                     
                     // Show seekbar and start seeking mode (same as seekbar scrubbing)
@@ -894,17 +896,23 @@ fun GestureHandler(
                 viewModel.playerUpdate.update { PlayerUpdates.None }
                 viewModel.hideSeekBar()
               }
+              // A second finger used to leave playback paused for no visible reason.
+              if (pausedForSeek) {
+                pausedForSeek = false
+                viewModel.unpause()
+              }
               break
             }
           } while (event.changes.any { it.pressed })
 
+          // Resume playback if seeking paused it, whether the gesture finished or was cancelled
+          if (pausedForSeek) {
+            pausedForSeek = false
+            viewModel.unpause()
+          }
+
           // Apply the final seek when gesture ends
           if (hasStartedSeeking) {
-            // Unpause if it wasn't paused before seeking
-            if (!wasPlayerAlreadyPaused) {
-              viewModel.unpause()
-            }
-            
             // Clear the horizontal seek update and hide seekbar after a short delay
             coroutineScope.launch {
               delay(300)
