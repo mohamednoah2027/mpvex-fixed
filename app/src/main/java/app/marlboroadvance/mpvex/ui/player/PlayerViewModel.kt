@@ -501,71 +501,10 @@ class PlayerViewModel(
     if (currentMediaTitle != mediaTitle) {
       currentMediaTitle = mediaTitle
       lastAutoSelectedMediaTitle = null
-      // Clear external subtitles when media changes
-      _externalSubtitles.clear()
-      // Scan for previously downloaded/added subtitles
+      // Updating the title is display only. The aspect, the zoom, the pan and the subtitles
+      // the user added are left alone; a real file change resets those when the file loads.
+      // Scan for previously downloaded/added subtitles under the new title.
       scanLocalSubtitles(mediaTitle)
-
-      // 1. Reset Aspect Ratio to saved preference
-      val savedAspect = playerPreferences.defaultVideoAspect.get()
-      val savedCustomRatio = playerPreferences.defaultCustomAspectRatio.get()
-      
-      if (savedCustomRatio > 0) {
-        // Apply saved custom aspect ratio
-        _currentAspectRatio.value = savedCustomRatio
-        runCatching {
-          MPVLib.setPropertyDouble("panscan", 0.0)
-          MPVLib.setPropertyDouble("video-aspect-override", savedCustomRatio)
-        }
-      } else {
-        // Apply saved standard aspect mode (Fit, Crop, or Stretch)
-        _videoAspect.value = savedAspect
-        _currentAspectRatio.value = -1.0
-        runCatching {
-          when (savedAspect) {
-            VideoAspect.Fit -> {
-              MPVLib.setPropertyDouble("panscan", 0.0)
-              MPVLib.setPropertyDouble("video-aspect-override", -1.0)
-            }
-            VideoAspect.Crop -> {
-              MPVLib.setPropertyDouble("video-aspect-override", -1.0)
-              MPVLib.setPropertyDouble("panscan", 1.0)
-            }
-            VideoAspect.Stretch -> {
-              @Suppress("DEPRECATION")
-              val dm = DisplayMetrics()
-              @Suppress("DEPRECATION")
-              host.hostWindowManager.defaultDisplay.getRealMetrics(dm)
-              val rotate = MPVLib.getPropertyInt("video-params/rotate") ?: 0
-              val isVideoRotated = (rotate % 180 == 90)
-              val screenRatio = if (isVideoRotated) {
-                dm.heightPixels.toDouble() / dm.widthPixels.toDouble()
-              } else {
-                dm.widthPixels.toDouble() / dm.heightPixels.toDouble()
-              }
-              MPVLib.setPropertyDouble("video-aspect-override", screenRatio)
-              MPVLib.setPropertyDouble("panscan", 0.0)
-            }
-          }
-        }
-      }
-
-      // 2. Reset Video Zoom
-      if (_videoZoom.value != 0f) {
-          _videoZoom.value = 0f
-          runCatching { MPVLib.setPropertyDouble("video-zoom", 0.0) }
-      }
-
-      // 3. Reset Video Pan
-      if (_videoPanX.value != 0f || _videoPanY.value != 0f) {
-          _videoPanX.value = 0f
-          _videoPanY.value = 0f
-          runCatching {
-              MPVLib.setPropertyDouble("video-pan-x", 0.0)
-              MPVLib.setPropertyDouble("video-pan-y", 0.0)
-          }
-      }
-      // ---------------------------------------------------
     }
   }
 
