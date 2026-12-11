@@ -228,6 +228,7 @@ class PlayerActivity :
   private var noisyReceiverRegistered = false
   private var mpvInitialized = false // Track MPV initialization state
   private var savePlaybackStateJob: kotlinx.coroutines.Job? = null // Track ongoing save job
+  private var periodicSaveJob: kotlinx.coroutines.Job? = null // Periodic progress save
 
   /**
    * Scope for writes that must survive the activity, such as the playback state
@@ -610,6 +611,7 @@ class PlayerActivity :
       // so it can finish on its own background thread while the player shuts down.
       // Blocking the main thread to join it was what froze the screen on exit.
 
+      periodicSaveJob?.cancel()
       cleanupMPV()
       cleanupAudio()
       cleanupReceivers()
@@ -619,6 +621,26 @@ class PlayerActivity :
     }
 
     super.onDestroy()
+  }
+
+  /**
+   * Saves the position every 15 seconds while playback runs.
+   *
+   * The only saves used to be the ones on pause and destroy, so a process killed
+   * without warning (the service calls Process.killProcess when the task is swiped
+   * away) lost everything since the last pause.
+   */
+  private fun startPeriodicStateSave() {
+    periodicSaveJob?.cancel()
+    periodicSaveJob =
+      lifecycleScope.launch {
+        while (isActive) {
+          delay(15_000L) // 15 seconds
+          if (!isFinishing && !isUserFinishing && mpvInitialized && isReady && viewModel.paused != true) {
+            saveVideoPlaybackState(fileName)
+          }
+        }
+      }
   }
 
   private fun cleanupMPV() {
@@ -1746,6 +1768,9 @@ class PlayerActivity :
 
     // Start media notification service (like YouTube - always show notification)
     startBackgroundPlayback()
+
+    // Keep a recent position on disk so an abrupt process death does not lose it.
+    startPeriodicStateSave()
 
     // Reset AB loop values when video changes
     viewModel.clearABLoop()
