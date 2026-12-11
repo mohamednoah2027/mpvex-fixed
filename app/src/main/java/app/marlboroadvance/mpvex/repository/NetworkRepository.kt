@@ -3,6 +3,7 @@ package app.marlboroadvance.mpvex.repository
 import app.marlboroadvance.mpvex.database.dao.NetworkConnectionDao
 import app.marlboroadvance.mpvex.domain.network.ConnectionStatus
 import app.marlboroadvance.mpvex.domain.network.NetworkConnection
+import app.marlboroadvance.mpvex.domain.network.NetworkCredentials
 import app.marlboroadvance.mpvex.domain.network.NetworkFile
 import app.marlboroadvance.mpvex.ui.browser.networkstreaming.clients.NetworkClient
 import app.marlboroadvance.mpvex.ui.browser.networkstreaming.clients.NetworkClientFactory
@@ -42,13 +43,15 @@ class NetworkRepository(
   /**
    * Add a new connection
    */
-  suspend fun addConnection(connection: NetworkConnection): Long = dao.insert(connection)
+  suspend fun addConnection(connection: NetworkConnection): Long =
+    dao.insert(connection.copy(password = NetworkCredentials.encrypt(connection.password)))
 
   /**
    * Update an existing connection
    */
   suspend fun updateConnection(connection: NetworkConnection) {
-    dao.update(connection)
+    // The column holds ciphertext; the rest of the app only ever sees plain text.
+    dao.update(connection.copy(password = NetworkCredentials.encrypt(connection.password)))
     // Disconnect and remove cached client if it exists
     // This ensures the next connection uses the updated credentials
     activeClients[connection.id]?.let { client ->

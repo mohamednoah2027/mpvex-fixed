@@ -335,7 +335,7 @@ class NetworkStreamingProxy private constructor() : NanoHTTPD("127.0.0.1", 0) {
       } else {
         AuthenticationContext(
           streamInfo.connection.username,
-          streamInfo.connection.password.toCharArray(),
+          streamInfo.connection.plainPassword.toCharArray(),
           null,
         )
       }
@@ -390,7 +390,7 @@ class NetworkStreamingProxy private constructor() : NanoHTTPD("127.0.0.1", 0) {
       val loginSuccess = if (streamInfo.connection.isAnonymous) {
         ftpClient.login("anonymous", "")
       } else {
-        ftpClient.login(streamInfo.connection.username, streamInfo.connection.password)
+        ftpClient.login(streamInfo.connection.username, streamInfo.connection.plainPassword)
       }
 
       if (!loginSuccess) {
@@ -524,7 +524,7 @@ class NetworkStreamingProxy private constructor() : NanoHTTPD("127.0.0.1", 0) {
       val loginSuccess = if (streamInfo.connection.isAnonymous) {
         ftpClient.login("anonymous", "")
       } else {
-        ftpClient.login(streamInfo.connection.username, streamInfo.connection.password)
+        ftpClient.login(streamInfo.connection.username, streamInfo.connection.plainPassword)
       }
 
       if (!loginSuccess) {
@@ -649,7 +649,7 @@ class NetworkStreamingProxy private constructor() : NanoHTTPD("127.0.0.1", 0) {
 
       // Add auth if needed
       if (!streamInfo.connection.isAnonymous) {
-        val credentials = okhttp3.Credentials.basic(streamInfo.connection.username, streamInfo.connection.password)
+        val credentials = okhttp3.Credentials.basic(streamInfo.connection.username, streamInfo.connection.plainPassword)
         requestBuilder.addHeader("Authorization", credentials)
       }
 
@@ -757,7 +757,7 @@ class NetworkStreamingProxy private constructor() : NanoHTTPD("127.0.0.1", 0) {
       } else {
         AuthenticationContext(
           streamInfo.connection.username,
-          streamInfo.connection.password.toCharArray(),
+          streamInfo.connection.plainPassword.toCharArray(),
           null,
         )
       }

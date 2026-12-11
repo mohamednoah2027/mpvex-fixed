@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Xml
 import app.marlboroadvance.mpvex.database.MpvExDatabase
 import app.marlboroadvance.mpvex.domain.network.NetworkConnection
+import app.marlboroadvance.mpvex.domain.network.NetworkCredentials
 import app.marlboroadvance.mpvex.domain.network.NetworkProtocol
 import app.marlboroadvance.mpvex.preferences.preference.PreferenceStore
 import kotlinx.coroutines.Dispatchers
@@ -179,7 +180,9 @@ class SettingsManager(
     serializer.attribute(null, "host", connection.host)
     serializer.attribute(null, "port", connection.port.toString())
     serializer.attribute(null, "username", connection.username)
-    serializer.attribute(null, "password", connection.password)
+    // The export is the user's own backup file, so it carries the password they can
+    // use again rather than a value only this device's keystore can read.
+    serializer.attribute(null, "password", connection.plainPassword)
     serializer.attribute(null, "path", connection.path)
     serializer.attribute(null, "isAnonymous", connection.isAnonymous.toString())
     serializer.attribute(null, "lastConnected", connection.lastConnected.toString())
@@ -232,7 +235,9 @@ class SettingsManager(
     // Insert all database data
     try {
       if (networkConnections.isNotEmpty()) {
-        database.networkConnectionDao().insertAll(networkConnections)
+        database.networkConnectionDao().insertAll(
+          networkConnections.map { it.copy(password = NetworkCredentials.encrypt(it.password)) },
+        )
       }
     } catch (e: Exception) {
       stats.failed++

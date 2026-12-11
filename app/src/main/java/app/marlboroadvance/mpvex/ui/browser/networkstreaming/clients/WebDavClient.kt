@@ -49,7 +49,7 @@ class WebDavClient(private val connection: NetworkConnection) : NetworkClient {
       try {
         val client = OkHttpSardine()
         if (!connection.isAnonymous) {
-          client.setCredentials(connection.username, connection.password)
+          client.setCredentials(connection.username, connection.plainPassword)
         }
 
         // Test connection by checking if base path exists
@@ -139,7 +139,7 @@ class WebDavClient(private val connection: NetworkConnection) : NetworkClient {
         val streamClient = OkHttpSardine()
 
         if (!connection.isAnonymous) {
-          streamClient.setCredentials(connection.username, connection.password)
+          streamClient.setCredentials(connection.username, connection.plainPassword)
         }
 
         val url = buildUrl(path)
@@ -191,7 +191,7 @@ class WebDavClient(private val connection: NetworkConnection) : NetworkClient {
         val uriString = if (connection.isAnonymous) {
           "$protocol://${connection.host}:${connection.port}/$fullPath"
         } else {
-          "$protocol://${connection.username}:${connection.password}@${connection.host}:${connection.port}/$fullPath"
+          "$protocol://${connection.username}:${connection.plainPassword}@${connection.host}:${connection.port}/$fullPath"
         }
 
         Result.success(Uri.parse(uriString))

@@ -113,7 +113,7 @@ class SmbClient(private val connection: NetworkConnection) : NetworkClient {
             } else {
               AuthenticationContext(
                 connection.username,
-                connection.password.toCharArray(),
+                connection.plainPassword.toCharArray(),
                 null, // domain can be null
               )
             }
@@ -423,7 +423,7 @@ class SmbClient(private val connection: NetworkConnection) : NetworkClient {
           } else {
             val hostPart = "${connection.host}${if (connection.port != 445) ":${connection.port}" else ""}"
             val pathPart = if (path.startsWith("/")) path else "/$path"
-            "smb://${connection.username}:${connection.password}@$hostPart${connection.path}$pathPart"
+            "smb://${connection.username}:${connection.plainPassword}@$hostPart${connection.path}$pathPart"
           }
 
         Result.success(Uri.parse(uriString))

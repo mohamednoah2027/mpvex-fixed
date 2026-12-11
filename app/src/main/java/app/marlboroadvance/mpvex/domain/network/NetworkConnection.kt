@@ -21,7 +21,11 @@ data class NetworkConnection(
   val lastConnected: Long = 0,
   val autoConnect: Boolean = false,
   val useHttps: Boolean = false,  // For WebDAV: use HTTPS instead of HTTP
-)
+) {
+  /** The password as the user typed it; the stored column holds it encrypted. */
+  val plainPassword: String
+    get() = NetworkCredentials.decrypt(password)
+}
 
 /**
  * Supported network protocols

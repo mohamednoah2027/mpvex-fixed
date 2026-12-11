@@ -45,7 +45,7 @@ class FtpClient(private val connection: NetworkConnection) : NetworkClient {
           if (connection.isAnonymous) {
             client.login("anonymous", "")
           } else {
-            client.login(connection.username, connection.password)
+            client.login(connection.username, connection.plainPassword)
           }
 
         if (!success) {
@@ -205,7 +205,7 @@ class FtpClient(private val connection: NetworkConnection) : NetworkClient {
           if (connection.isAnonymous) {
             streamClient.login("anonymous", "")
           } else {
-            streamClient.login(connection.username, connection.password)
+            streamClient.login(connection.username, connection.plainPassword)
           }
 
         if (!success) {
@@ -319,7 +319,7 @@ class FtpClient(private val connection: NetworkConnection) : NetworkClient {
           if (connection.isAnonymous) {
             "ftp://${connection.host}:${connection.port}$path"
           } else {
-            "ftp://${connection.username}:${connection.password}@${connection.host}:${connection.port}$path"
+            "ftp://${connection.username}:${connection.plainPassword}@${connection.host}:${connection.port}$path"
           }
 
         Result.success(Uri.parse(uriString))

@@ -52,7 +52,7 @@ fun EditConnectionSheet(
   var host by remember(connection.id) { mutableStateOf(connection.host) }
   var port by remember(connection.id) { mutableStateOf(connection.port.toString()) }
   var username by remember(connection.id) { mutableStateOf(connection.username) }
-  var password by remember(connection.id) { mutableStateOf(connection.password) }
+  var password by remember(connection.id) { mutableStateOf(connection.plainPassword) }
   var path by remember(connection.id) { mutableStateOf(connection.path) }
   var isAnonymous by remember(connection.id) { mutableStateOf(connection.isAnonymous) }
   var useHttps by remember(connection.id) { mutableStateOf(connection.useHttps) }

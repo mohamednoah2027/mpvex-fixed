@@ -5,6 +5,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.marlboroadvance.mpvex.database.MpvExDatabase
+import app.marlboroadvance.mpvex.domain.network.NetworkCredentials
 import app.marlboroadvance.mpvex.database.repository.PlaybackStateRepositoryImpl
 import app.marlboroadvance.mpvex.database.repository.PlaylistRepository
 import app.marlboroadvance.mpvex.database.repository.RecentlyPlayedRepositoryImpl
@@ -460,6 +461,36 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
 }
 
 
+/**
+ * Migration from version 9 to 10.
+ *
+ * Encrypts the network share passwords that earlier versions stored as plain text.
+ * The schema does not change, only the values. A row that cannot be encrypted is left
+ * as it is, because [NetworkCredentials.decrypt] hands plain values straight back and
+ * the share keeps working.
+ */
+val MIGRATION_9_10 = object : Migration(9, 10) {
+  override fun migrate(db: SupportSQLiteDatabase) {
+    val pending = mutableListOf<Pair<Long, String>>()
+    db.query("SELECT id, password FROM network_connections").use { cursor ->
+      val idIndex = cursor.getColumnIndex("id")
+      val passwordIndex = cursor.getColumnIndex("password")
+      while (cursor.moveToNext()) {
+        if (idIndex < 0 || passwordIndex < 0) break
+        val password = if (cursor.isNull(passwordIndex)) "" else cursor.getString(passwordIndex)
+        if (password.isNullOrEmpty() || NetworkCredentials.isEncrypted(password)) continue
+        pending += cursor.getLong(idIndex) to NetworkCredentials.encrypt(password)
+      }
+    }
+    // Update after the cursor is closed: writing while iterating is not safe.
+    pending.forEach { (id, encrypted) ->
+      if (encrypted.isNotEmpty()) {
+        db.execSQL("UPDATE network_connections SET password = ? WHERE id = ?", arrayOf(encrypted, id))
+      }
+    }
+  }
+}
+
 val DatabaseModule =
   module {
     single<Json> {
@@ -474,7 +505,7 @@ val DatabaseModule =
       Room
         .databaseBuilder(context, MpvExDatabase::class.java, "mpvex.db")
         .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
         // No destructive fallback: a missing migration now fails loudly instead of
         // silently deleting watch progress, playlists and saved network shares.
         .build()
