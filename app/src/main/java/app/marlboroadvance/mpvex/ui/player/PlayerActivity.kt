@@ -1709,6 +1709,18 @@ class PlayerActivity :
         }
         updateRecentlyPlayedDurationIfAvailable()
       }
+
+      MPVLib.MpvEvent.MPV_EVENT_END_FILE -> {
+        // Ending before the file ever loaded means the open failed. Without this the
+        // player stayed on a black screen and said nothing.
+        if (!isReady) {
+          lifecycleScope.launch(Dispatchers.Main) {
+            runCatching {
+              viewModel.showToast(getString(app.marlboroadvance.mpvex.R.string.toast_playback_failed))
+            }
+          }
+        }
+      }
     }
   }
 
