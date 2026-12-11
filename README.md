@@ -69,6 +69,7 @@ Fourth round, from the same review list:
 | `fix(player): wait for the external subtitles before restoring the track id` | The saved subtitle and audio track ids were applied while the external subtitles were still being added asynchronously, so the id pointed at a track mpv had not registered yet. |
 | `fix(app): scan the library once instead of on every launch` | A full storage scan ran on every start. It now runs once after install; MediaStore keeps itself current afterwards. |
 | `fix(player): resolve playlist display names off the main thread` | Every step queried MediaStore for the item's display name on the main thread. The names are resolved in the background and cached. |
+| `fix(player): scope the launch extras to the items they describe` | The subtitle list from the launch intent was added to every playlist item, so the first video's subtitles landed on the rest. It now applies to the launched item only. The headers still apply across the playlist, but not to an item from a different host. |
 
 ### The riskier changes
 
@@ -99,10 +100,6 @@ These are separate commits because a wrong call here is worse than the defect:
 - `MediaPlaybackService.onTaskRemoved` still calls `Process.killProcess(myPid())` when
   the app is swiped away. That behaviour looks deliberate and is left alone; the lost
   progress it caused is handled by the periodic save instead.
-- The launch intent's subtitle and header extras are still applied to every playlist item.
-  The position is now scoped to the item it belongs to, but a playlist item carries no
-  extras of its own, so deciding what a later item should get instead is a product
-  decision rather than a fix.
 - The network security config still trusts user certificates.
 - The `user-data` and `mpvex` script properties that nothing reads are still there.
   Wiring them up would add behaviour nobody asked for; deleting them would change a
