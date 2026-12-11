@@ -1294,6 +1294,10 @@ class PlayerActivity :
    * @param intent The intent containing the file URI
    * @return The resolved file path, or null if not found
    */
+  // Display names resolved on a background thread, keyed by uri string.
+  private val displayNameCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+  private var displayNamePrefetchStamp: Int = 0
+
   private fun parsePathFromIntent(intent: Intent): String? {
     val explicitFilePath = intent.getStringExtra("file_path")
     if (!explicitFilePath.isNullOrBlank() && File(explicitFilePath).exists()) {
@@ -1446,8 +1450,9 @@ class PlayerActivity :
    * @param uri The URI to query
    * @return The display name, or null if not found
    */
-  private fun getDisplayNameFromUri(uri: Uri): String? =
-    runCatching {
+  private fun getDisplayNameFromUri(uri: Uri): String? {
+    displayNameCache[uri.toString()]?.let { return it }
+    return runCatching {
       contentResolver
         .query(
           uri,
@@ -1461,6 +1466,34 @@ class PlayerActivity :
     }.onFailure { e ->
       Log.e(TAG, "Error getting display name from URI", e)
     }.getOrNull()
+  }
+
+  /**
+   * Resolves the display names of the playlist off the main thread.
+   *
+   * Stepping through a playlist resolved each item's display name with a MediaStore query
+   * on the main thread. The names are cached here so the step itself finds them ready.
+   */
+  private fun prefetchPlaylistDisplayNames() {
+    if (playlist.isEmpty()) return
+    val stamp = playlist.size * 31 + playlist.first().toString().hashCode()
+    if (stamp == displayNamePrefetchStamp) return
+    displayNamePrefetchStamp = stamp
+    val uris = playlist.toList()
+    lifecycleScope.launch(Dispatchers.IO) {
+      uris.forEach { uri ->
+        val key = uri.toString()
+        if (displayNameCache.containsKey(key)) return@forEach
+        runCatching {
+          contentResolver
+            .query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+              if (cursor.moveToFirst()) cursor.getString(0)?.let { displayNameCache[key] = it }
+            }
+        }
+      }
+    }
+  }
 
   /**
    * Converts the intent URI to a playable URI string for MPV.
@@ -3154,6 +3187,8 @@ class PlayerActivity :
     if (fileName.isNotBlank()) {
       saveVideoPlaybackState(fileName)
     }
+
+    prefetchPlaylistDisplayNames()
 
     // Skip playlist items whose local file was deleted (e.g. externally) so we
     // don't get stuck on a missing file. Walk on in the direction the caller was
