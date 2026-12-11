@@ -1159,11 +1159,16 @@ class PlayerActivity :
    *
    * @param extras Bundle containing intent extras
    */
-  private fun setIntentExtras(extras: Bundle?) {
+  private fun setIntentExtras(
+    extras: Bundle?,
+    applyPosition: Boolean = true,
+  ) {
     if (extras == null) return
 
-    extras.getInt("position", POSITION_NOT_SET).takeIf { it != POSITION_NOT_SET }?.let {
-      MPVLib.setPropertyInt("time-pos", it / MILLISECONDS_TO_SECONDS)
+    if (applyPosition) {
+      extras.getInt("position", POSITION_NOT_SET).takeIf { it != POSITION_NOT_SET }?.let {
+        MPVLib.setPropertyInt("time-pos", it / MILLISECONDS_TO_SECONDS)
+      }
     }
 
     addSubtitlesFromExtras(extras)
@@ -1811,7 +1816,12 @@ class PlayerActivity :
     // Reset AB loop values when video changes
     viewModel.clearABLoop()
 
-    setIntentExtras(intent.extras)
+    // The position in the launch intent belongs to the file that was opened, not to every item
+    // the playlist steps through: applying it to a later item jumped it to the first item's place.
+    val launchUri = extractUriFromIntent(intent)
+    val loadedUri = playlist.getOrNull(playlistIndex)
+    val isLaunchItem = launchUri == null || loadedUri == null || launchUri == loadedUri
+    setIntentExtras(intent.extras, applyPosition = isLaunchItem)
 
     lifecycleScope.launch(Dispatchers.IO) {
       // Load playback state (will skip track restoration if preferred language configured)
